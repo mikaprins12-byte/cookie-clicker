@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<title>Cookie Clicker</title>
+
+<style>
+body { margin:0; font-family:Arial; background:#111; color:white; display:flex; overflow:hidden; }
+
+#left { width:30%; text-align:center; padding:20px; position:relative; }
+#middle { width:40%; padding:10px; }
+#right { width:30%; padding:10px; }
+
+#cookie { font-size:120px; cursor:pointer; transition:0.1s; }
+#cookie:active { transform:scale(0.9); }
+
+.panel {
+  background:#222;
+  padding:10px;
+  border-radius:10px;
+  height:90vh;
+  overflow-y:auto;
+}
+
+button {
+  width:100%;
+  margin:3px 0;
+  padding:6px;
+  background:#333;
+  color:white;
+  border:none;
+  border-radius:6px;
+  cursor:pointer;
+}
+button:hover { background:#444; }
+
+#golden {
+  position:absolute;
+  font-size:60px;
+  cursor:pointer;
+  display:none;
+}
+
+@keyframes glow {
+  from { filter: drop-shadow(0 0 5px gold); }
+  to { filter: drop-shadow(0 0 25px gold); }
+}
+</style>
+</head>
+
+<body>
+
+<div id="left">
+  <div style="text-align:center;">
+    <img src="https://upload.wikimedia.org/wikipedia/en/3/3a/Cookie_Clicker_logo.png"
+         style="width:220px; animation:glow 2s infinite alternate;">
+  </div>
+
+  <div id="cookie">🍪</div>
+  <p><span id="cookies">0</span> cookies</p>
+  <p><span id="cps">0</span> per seconde</p>
+  <p>Prestige: <span id="prestige">0</span></p>
+
+  <div id="golden">✨</div>
+</div>
+
+<div id="middle">
+  <div class="panel">
+    <h2>Gebouwen</h2>
+    <div id="buildings"></div>
+  </div>
+</div>
+
+<div id="right">
+  <div class="panel">
+    <h2>Upgrades</h2>
+    <div id="upgrades"></div>
+
+    <h2>Achievements</h2>
+    <div id="achievements"></div>
+
+    <button onclick="prestigeReset()">🌌 Prestige Reset</button>
+  </div>
+</div>
+
+<script>
+let cookies = 0;
+let cps = 0;
+let clickPower = 1;
+let prestige = 0;
+let buyMode = 1;
+
+// BUILDINGS
+let buildings = [
+  {name:"👵 Oma", base:1, cost:15, amount:0},
+  {name:"🌾 Boerderij", base:8, cost:100, amount:0},
+  {name:"🏭 Fabriek", base:47, cost:500, amount:0},
+  {name:"🏦 Bank", base:260, cost:3000, amount:0},
+  {name:"🔬 Lab", base:1400, cost:10000, amount:0},
+  {name:"🚀 Raket", base:7800, cost:40000, amount:0},
+  {name:"⏳ Tijdmachine", base:44000, cost:200000, amount:0}
+];
+
+// EXTRA gebouwen
+const names = ["🏪 Winkel","🏬 Supermarkt","🏙️ Stad","🌍 Wereld","🪐 Planeet","🌌 Universum","⚛️ Quantum","🤖 AI"];
+
+for(let i=buildings.length;i<200;i++){
+  buildings.push({
+    name: names[i % names.length] + " " + i,
+    base: Math.pow(1.5,i)*100,
+    cost: Math.pow(1.15,i)*1000,
+    amount:0
+  });
+}
+
+// UPGRADES
+let upgrades = [];
+for(let i=0;i<200;i++){
+  upgrades.push({
+    name:"⚡ Upgrade "+i,
+    cost:Math.pow(1.2,i)*100,
+    effect:()=>{buildings.forEach(b=>b.base*=1.02);},
+    bought:false
+  });
+}
+
+// ACHIEVEMENTS
+let achievements = [];
+for(let i=1;i<=200;i++){
+  achievements.push({name:"🏆 "+i+" cookies", req:i*1000, unlocked:false});
+}
+
+// SAVE
+function save(){
+  localStorage.setItem("cc", JSON.stringify({cookies,buildings,upgrades,achievements,prestige}));
+}
+function load(){
+  let s = JSON.parse(localStorage.getItem("cc"));
+  if(s){
+    cookies=s.cookies;
+    buildings=s.buildings;
+    upgrades=s.upgrades;
+    achievements=s.achievements;
+    prestige=s.prestige||0;
+  }
+}
+
+// BUY MODE
+function setBuyMode(x){ buyMode=x; }
+
+// RENDER
+function renderBuildings(){
+  let el=document.getElementById("buildings");
+  el.innerHTML="";
+
+  [1,10,100,"max"].forEach(m=>{
+    let b=document.createElement("button");
+    b.textContent="Koop x"+m;
+    b.onclick=()=>setBuyMode(m);
+    el.appendChild(b);
+  });
+
+  buildings.forEach((b,i)=>{
+    let btn=document.createElement("button");
+    btn.innerHTML=`${b.name} (${b.amount}) - ${Math.floor(b.cost)}`;
+
+    btn.onclick=()=>{
+      if(buyMode==="max"){
+        while(cookies>=b.cost){
+          cookies-=b.cost;
+          b.amount++;
+          b.cost*=1.15;
+        }
+      } else {
+        for(let x=0;x<buyMode;x++){
+          if(cookies>=b.cost){
+            cookies-=b.cost;
+            b.amount++;
+            b.cost*=1.15;
+          }
+        }
+      }
+      updateCPS();
+      renderBuildings();
+    };
+
+    el.appendChild(btn);
+  });
+}
+
+function renderUpgrades(){
+  let el=document.getElementById("upgrades");
+  el.innerHTML="";
+  upgrades.filter(u=>!u.bought).slice(0,20).forEach((u,i)=>{
+    let b=document.createElement("button");
+    b.textContent=u.name+" - "+Math.floor(u.cost);
+    b.onclick=()=>{
+      if(cookies>=u.cost){
+        cookies-=u.cost;
+        u.bought=true;
+        u.effect();
+        updateCPS();
+        renderUpgrades();
+      }
+    };
+    el.appendChild(b);
+  });
+}
+
+function renderAchievements(){
+  let el=document.getElementById("achievements");
+  el.innerHTML="";
+  achievements.filter(a=>a.unlocked).forEach(a=>{
+    let d=document.createElement("div");
+    d.textContent=a.name;
+    el.appendChild(d);
+  });
+}
+
+// LOGIC
+function updateCPS(){
+  cps=0;
+  buildings.forEach(b=>cps+=b.amount*b.base);
+  cps *= (1 + prestige*0.1);
+}
+
+function checkAchievements(){
+  achievements.forEach(a=>{
+    if(!a.unlocked && cookies>=a.req) a.unlocked=true;
+  });
+}
+
+// CLICK
+document.getElementById("cookie").onclick=()=>{
+  cookies+=clickPower;
+  update();
+};
+
+// GOLDEN COOKIE
+let golden=document.getElementById("golden");
+setInterval(()=>{
+  if(Math.random()<0.2){
+    golden.style.display="block";
+    golden.style.left=Math.random()*200+"px";
+    golden.style.top=Math.random()*200+"px";
+    setTimeout(()=>golden.style.display="none",5000);
+  }
+},7000);
+
+golden.onclick=()=>{
+  cookies+=cps*20;
+  golden.style.display="none";
+};
+
+// PRESTIGE
+function prestigeReset(){
+  if(cookies>100000){
+    prestige += Math.floor(Math.sqrt(cookies)/1000);
+    cookies=0;
+    buildings.forEach(b=>{b.amount=0;});
+    upgrades.forEach(u=>u.bought=false);
+    updateCPS();
+    renderBuildings();
+    renderUpgrades();
+    update();
+  }
+}
+
+// LOOP
+setInterval(()=>{
+  cookies+=cps;
+  update();
+},1000);
+
+setInterval(save,3000);
+
+function update(){
+  document.getElementById("cookies").textContent=Math.floor(cookies);
+  document.getElementById("cps").textContent=Math.floor(cps);
+  document.getElementById("prestige").textContent=prestige;
+  checkAchievements();
+  renderAchievements();
+}
+
+// INIT
+load();
+updateCPS();
+renderBuildings();
+renderUpgrades();
+update();
+</script>
+
+</body>
+</html>
